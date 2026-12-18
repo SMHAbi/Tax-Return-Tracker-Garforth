@@ -159,7 +159,7 @@ async function getFile(y) {
 function parse(text) {
   let d; try { d = JSON.parse(text); } catch { throw new Error("The client file is damaged and can't be read. Earlier copies are in the repository's history on GitHub."); }
   if (!d || !Array.isArray(d.clients)) throw new Error("The client file isn't in the format this tracker needs.");
-  d.settings = d.settings || {}; return d;
+  d.settings = d.settings || {}; d.clients.forEach(c => delete c.utr); return d;
 }
 const pack = d => `{"settings":${JSON.stringify(d.settings)},\n"clients":[\n${d.clients.map(c => JSON.stringify(c)).join(",\n")}\n]}\n`;
 
@@ -270,7 +270,7 @@ const inTab = t => doc.clients.filter(c => c.type === t);
 const base = r => { const m = String(r).toUpperCase().match(/^([A-Z]*)0*(\d+)/); return m ? m[1] + m[2] : String(r); };
 function shown() {
   const q = flt.q.toLowerCase().trim(), pm = (v, f) => !f || (f === "-" ? !v : v === f);
-  const r = inTab(tab).filter(c => (!q || `${c.ref} ${c.name} ${c.utr || ""}`.toLowerCase().includes(q)) && (!flt.st || (flt.st === "-" ? !c.status : c.status === flt.st)) && pm(c.com, flt.com) && pm(c.pre, flt.pre) && pm(c.rev, flt.rev) && (!flt.mo || (flt.mo === "-" ? !c.month : flt.mo === "behind" ? behind(c) : c.month === flt.mo)) && (!flt.hide || !closed(c)) && (!flt.late || isLate(c) || pastTarget(c)));
+  const r = inTab(tab).filter(c => (!q || `${c.ref} ${c.name}`.toLowerCase().includes(q)) && (!flt.st || (flt.st === "-" ? !c.status : c.status === flt.st)) && pm(c.com, flt.com) && pm(c.pre, flt.pre) && pm(c.rev, flt.rev) && (!flt.mo || (flt.mo === "-" ? !c.month : flt.mo === "behind" ? behind(c) : c.month === flt.mo)) && (!flt.hide || !closed(c)) && (!flt.late || isLate(c) || pastTarget(c)));
   const ref = (a, b) => collator.compare(a.ref, b.ref) || collator.compare(a.name, b.name);
   const by = { ref, name: (a, b) => collator.compare(surname(a.name), surname(b.name)) || ref(a, b), due: (a, b) => dueOf(a).localeCompare(dueOf(b)) || ref(a, b), status: (a, b) => ST.indexOf(stOf(a.status)) - ST.indexOf(stOf(b.status)) || ref(a, b) };
   by.month = (a, b) => (a.month || "9").localeCompare(b.month || "9") || ref(a, b);
@@ -313,7 +313,7 @@ function detHtml(c) {
   <label class="f"><span>Return</span><select data-k="kind">${opts(KINDS[c.type], c.kind)}</select></label>
   <label class="f"><span>Filing method</span><select data-k="method">${opts([["", "Online"], ["paper", "On paper"]], c.method)}</select></label>
   <label class="f"><span>Deadline (${c.due ? "changed" : "standard"})</span><input type="date" data-k="due" value="${dueOf(c)}"></label>
-  ${fld("utr", "UTR")}${c.type === "personal" ? `<label class="f"><span>Making Tax Digital</span><select data-k="mtd">${opts(MTD, c.mtd)}</select></label>` : "<span></span>"}
+  ${c.type === "personal" ? `<label class="f"><span>Making Tax Digital</span><select data-k="mtd">${opts(MTD, c.mtd)}</select></label>` : "<span></span>"}
   ${c.type === "partnership" ? "" : fld("taxJan", `Tax to pay 31 Jan ${Y() + 2} (£)`, "text", money) + fld("taxJul", `Tax to pay 31 Jul ${Y() + 2} (£)`, "text", money)}
   ${fld("fee", "Our fee (£)", "text", money)}<label class="chk" style="align-self:end"><input type="checkbox" data-b="billed"${c.billed ? " checked" : ""}> Billed</label></div></section>
   <section><label class="f"><span>Notes</span><textarea data-k="notes">${esc(c.notes)}</textarea></label>
@@ -333,7 +333,7 @@ function render() {
   const who = (k, l) => `<label class="f"><span>${l}</span><select data-f="${k}"><option value="">Anyone</option><option value="-"${flt[k] === "-" ? " selected" : ""}>Not assigned</option>${pplOpts(flt[k]).replace(/<option value=""[^>]*>—<\/option>/, "")}</select></label>`;
   $("main").innerHTML = `<section class="tally" id="tally">${tallyHtml()}</section>
   <section class="card plan" id="plan">${planHtml()}</section>
-  <section class="card bar"><label class="f srch"><span>Find</span><input type="text" data-f="q" placeholder="Name, ref or UTR" value="${esc(flt.q)}"></label>
+  <section class="card bar"><label class="f srch"><span>Find</span><input type="text" data-f="q" placeholder="Name or ref" value="${esc(flt.q)}"></label>
   <label class="f"><span>Status</span><select data-f="st"><option value="">All statuses</option>${opts(ST.map(s => [s.id || "-", s.l]), flt.st)}</select></label>${ROLES.map(([k, l]) => who(k, l)).join("")}
   <label class="f"><span>Sort by</span><select data-f="sort">${opts([["ref", "Ref"], ["name", "Surname"], ["status", "Status"], ["month", "Planned month"], ["due", "Deadline"]], flt.sort)}</select></label>
   <label class="chk"><input type="checkbox" data-f="hide"${flt.hide ? " checked" : ""}> Hide finished</label><label class="chk"><input type="checkbox" data-f="late"${flt.late ? " checked" : ""}> Late only</label>
@@ -375,7 +375,7 @@ function renderBulk() {
     sel.clear(); render(); toast(`${plural(n, "client")} updated.${mo !== "~" ? " Finished returns keep their month." : ""}`);
   };
 }
-const FN = { name: "Name", ref: "Ref", type: "Tab", kind: "Return", method: "Filing method", due: "Deadline", utr: "UTR", mtd: "Making Tax Digital", taxJan: "January tax", taxJul: "July tax", fee: "Fee", com: "Communicator", pre: "Preparer", rev: "Reviewer" };
+const FN = { name: "Name", ref: "Ref", type: "Tab", kind: "Return", method: "Filing method", due: "Deadline", mtd: "Making Tax Digital", taxJan: "January tax", taxJul: "July tax", fee: "Fee", com: "Communicator", pre: "Preparer", rev: "Reviewer" };
 function label(k, v) {
   if (k === "status") return "Status: " + stOf(v).l; if (k === "notes") return "Notes updated";
   const L = { type: TYPES[v], kind: v || "Tax return", method: v || "online", due: v ? nice(v) : "back to standard", mtd: (MTD.find(m => m[0] === v) || [])[1] }[k];
@@ -451,20 +451,20 @@ function addClient() {
 }
 function csv() {
   const q = v => { v = String(v ?? ""); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-  const rows = [["Ref", "Client", "Type", "Status", "Planned month", "Communicator", "Preparer", "Reviewer", "Deadline", "UTR", "Tax January", "Tax July", "Fee", "Billed", "Notes"], ...shown().map(c => [c.ref, c.name, TYPES[c.type], stOf(c.status).l, c.month ? mName(c.month) : "", c.com, c.pre, c.rev, nice(dueOf(c)), c.utr, c.taxJan, c.taxJul, c.fee, c.billed ? "Yes" : "", c.notes])];
+  const rows = [["Ref", "Client", "Type", "Status", "Planned month", "Communicator", "Preparer", "Reviewer", "Deadline", "Tax January", "Tax July", "Fee", "Billed", "Notes"], ...shown().map(c => [c.ref, c.name, TYPES[c.type], stOf(c.status).l, c.month ? mName(c.month) : "", c.com, c.pre, c.rev, nice(dueOf(c)), c.taxJan, c.taxJul, c.fee, c.billed ? "Yes" : "", c.notes])];
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" })); a.download = `Garforth ${tab} returns ${year}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 // ---------- set up another tax year ----------
 function setUpYear(y) {
   const gap = +y.slice(0, 4) - Y(), later = gap > 0;
   modal(`<h2>Set up ${yl(y)}</h2><p>There are no clients in this tax year yet. How do you want to start?</p>
-  <label class="ck"><input type="radio" name="yHow" value="copy" checked><span>Copy the client list from ${yl(year)}<small>Keeps each client's team, UTR, fee and notes${later ? ", and moves planned months on to match" : ""}. Every return starts as Not started.${later ? " Clients marked Not needed are left out." : ""}</small></span></label>
+  <label class="ck"><input type="radio" name="yHow" value="copy" checked><span>Copy the client list from ${yl(year)}<small>Keeps each client's team, fee and notes${later ? ", and moves planned months on to match" : ""}. Every return starts as Not started.${later ? " Clients marked Not needed are left out." : ""}</small></span></label>
   <label class="ck"><input type="radio" name="yHow" value="empty"><span>Start with an empty list</span></label>
   <p class="muted">${yl(year)} stays as it is.</p><p class="err" id="yErr" role="alert"></p><div class="row"><button class="btn pri" id="yGo">Set up ${yl(y)}</button><button class="btn" id="yX">Cancel</button></div>`);
   $("yX").onclick = () => { closeModal(); if (stale) softRender(); };
   $("yGo").onclick = async () => {
     if (pending.length || saving) { $("yErr").textContent = "Still saving your last changes. Try again in a moment."; return; }
-    $("yGo").disabled = true; const keep = ["id", "ref", "name", "type", "kind", "method", "com", "pre", "rev", "utr", "fee", "mtd", "notes"], s = { ...doc.settings }; delete s.target;
+    $("yGo").disabled = true; const keep = ["id", "ref", "name", "type", "kind", "method", "com", "pre", "rev", "fee", "mtd", "notes"], s = { ...doc.settings }; delete s.target;
     const copy = document.querySelector("[name=yHow]:checked").value === "copy";
     const d = { settings: s, clients: !copy ? [] : doc.clients.filter(c => !later || c.status !== "na").map(c => ({ ...Object.fromEntries(keep.filter(k => c[k]).map(k => [k, c[k]])), ...(later && c.month ? { month: addM(c.month, 12 * gap) } : {}) })) };
     let there = false;
